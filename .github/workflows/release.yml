@@ -9,7 +9,7 @@ permissions:
   contents: write
 
 jobs:
-  build-release:
+  build-android:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -77,19 +77,18 @@ jobs:
             echo "$BADGING" | grep -q "native-code:.*'${abi}'"
           done
 
-      - name: Package Clean Source Archive and Checksums
+      - name: Package Clean Source Archive
         run: |
           TAG="${GITHUB_REF_NAME}"
           mkdir -p dist_release
           cp app/build/outputs/apk/release/app-release.apk "dist_release/GeoShred-MIDI-${TAG}-Android.apk"
-          sed "s|<OWNER>/<REPO>|${GITHUB_REPOSITORY}|g" GITHUB_RELEASE.md > "${RUNNER_TEMP}/RELEASE_BODY.md"
           python3 - <<'PY'
-          import hashlib, os, zipfile
+          import os, zipfile
           tag = os.environ['GITHUB_REF_NAME']
           out_zip = f'dist_release/GeoShred-MIDI-{tag}-Source.zip'
-          skip_dirs = {'.git', '.idea', '.gradle', '.kotlin', '.cxx', 'build', 'dist', 'dist_release', '__pycache__', '.pytest_cache', '.venv', 'venv'}
+          skip_dirs = {'.git', '.idea', '.gradle', '.kotlin', '.cxx', 'build', 'dist', 'dist_release', 'build_exe', '__pycache__', '.pytest_cache', '.venv', 'venv'}
           skip_files = {'local.properties', 'keystore.properties', '.env'}
-          skip_exts = ('.jks', '.keystore', '.apk', '.aab')
+          skip_exts = ('.jks', '.keystore', '.apk', '.aab', '.exe', '.spec')
           with zipfile.ZipFile(out_zip, 'w', zipfile.ZIP_DEFLATED) as zf:
               for root, dirs, files in os.walk('.'):
                   dirs[:] = sorted(d for d in dirs if d not in skip_dirs)
@@ -106,6 +105,70 @@ jobs:
                   assert not (set(n.split('/')) & skip_dirs), f'Forbidden dir in {n}'
                   assert not n.endswith(skip_exts), f'Forbidden file in {n}'
                   assert os.path.basename(n) not in skip_files, f'Forbidden config in {n}'
+          PY
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-assets
+          path: dist_release/*
+
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install PyInstaller and Inno Setup
+        shell: pwsh
+        run: |
+          pip install pillow pyinstaller
+          choco install innosetup -y --no-progress | Out-Null
+      - name: Test and Package Windows Assistant & 1-Click Installer
+        shell: pwsh
+        run: |
+          python -m unittest windows/test_windows_assistant.py -v
+          python windows/generate_icon.py
+          $tag = "${{ github.ref_name }}"
+          $ver = $tag.TrimStart('v')
+          python -m PyInstaller --noconfirm --clean --onefile --noconsole `
+            --name "GeoShred-MIDI-$tag-Windows-x64" `
+            --icon windows/geoshred.ico `
+            --add-data "windows/geoshred.ico;." `
+            windows/geoshred_assistant.py
+          $smk = Start-Process -FilePath "dist\GeoShred-MIDI-$tag-Windows-x64.exe" -ArgumentList "--smoke-test" -Wait -PassThru
+          if ($smk.ExitCode -ne 0) { throw "Windows assistant smoke test failed." }
+          $iscc = @("C:\Program Files (x86)\Inno Setup 6\ISCC.exe", "C:\Program Files\Inno Setup 6\ISCC.exe", "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $iscc) { throw "ISCC.exe not found." }
+          New-Item -ItemType Directory -Force dist_release | Out-Null
+          Copy-Item "dist\GeoShred-MIDI-$tag-Windows-x64.exe" "dist_release\GeoShred-MIDI-$tag-Windows-x64.exe"
+          & $iscc "/DAppVersion=$ver" "/DRepoRoot=$(Get-Location)" "/DExePath=$(Get-Location)\dist\GeoShred-MIDI-$tag-Windows-x64.exe" "/DOutputDir=$(Get-Location)\dist_release" "/DOutputBase=GeoShred-MIDI-$tag-Windows-x64-Setup" packaging\windows\GeoShred-MIDI.iss
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup build failed." }
+          $instDir = Join-Path $env:RUNNER_TEMP "gs_rel_inst"
+          $sp = Start-Process -FilePath "dist_release\GeoShred-MIDI-$tag-Windows-x64-Setup.exe" -ArgumentList "/VERYSILENT", "/DIR=$instDir", "/SUPPRESSMSGBOXES", "/NORESTART", '/TASKS=""' -Wait -PassThru
+          if ($sp.ExitCode -ne 0 -or -not (Test-Path "$instDir\GeoShred-MIDI-Setup-Helper.exe")) { throw "Installer check failed." }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-assets
+          path: dist_release/*
+
+  release:
+    needs: [build-android, build-windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - name: Merge Assets, Generate Checksums, and Prepare Release Notes
+        run: |
+          mkdir -p dist_release
+          cp artifacts/android-assets/* dist_release/
+          cp artifacts/windows-assets/* dist_release/
+          sed "s|<OWNER>/<REPO>|${GITHUB_REPOSITORY}|g" GITHUB_RELEASE.md > "${RUNNER_TEMP}/RELEASE_BODY.md"
+          python3 - <<'PY'
+          import hashlib, os
           lines = []
           for fn in sorted(os.listdir('dist_release')):
               if fn == 'SHA256SUMS.txt': continue
@@ -113,7 +176,7 @@ jobs:
               lines.append(f'{h}  {fn}')
           open('dist_release/SHA256SUMS.txt', 'w', encoding='ascii', newline='\n').write('\n'.join(lines) + '\n')
           PY
-
+          cat dist_release/SHA256SUMS.txt
       - name: Create Draft GitHub Release
         uses: softprops/action-gh-release@v2
         with:

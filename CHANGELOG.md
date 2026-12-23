@@ -12,6 +12,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/) and [Semantic
 - v1.1 **Silk-Slide & Pitch Rounding Engine** in C++17: C2 quintic smootherstep attack taper (`1.65` cell widths), velocity-adaptive One-Euro touch filtering, and rest-only time-rate rounding (`0.12` cells/sec threshold).
 - Sub-frame glide interpolation loop (`4 ms` / up to `250 Hz` target tick while voices glide, blocking sleep when idle) on the `URGENT_AUDIO` sender thread (`tickGlideInterpolation`).
 - **Slide Softness / Glide (`0–70 ms`, default `24 ms`)** and **Rounding Speed (`2–20 Hz`, default `7 Hz`)** controls in `TUNE EXPR`.
+- Windows Setup & Live MPE Connection Assistant (`GeoShred-MIDI-v1.1.0-Windows-x64.exe`) and 1-click Windows Setup Installer (`GeoShred-MIDI-v1.1.0-Windows-x64-Setup.exe`) with live MPE Pitch Bend (`±48`) / CC74 tester, PC IP/rtpMIDI launch, and Windows Firewall rule helper.
 - Added `x86_64` ABI alongside `arm64-v8a` and `armeabi-v7a`.
 - Added `LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES`, display cutout safe insets, and automatic highest display refresh-rate selection.
 

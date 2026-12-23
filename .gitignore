@@ -12,6 +12,16 @@ build/
 
 # Release packaging artifacts
 dist_release/
+dist/
+build_exe/
+*.spec
+*.exe
+
+# Python caches
+__pycache__/
+*.py[cod]
+.venv/
+venv/
 
 # Local machine & signing secrets (never commit)
 local.properties

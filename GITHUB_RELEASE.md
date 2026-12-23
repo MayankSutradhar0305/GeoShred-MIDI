@@ -31,8 +31,9 @@ Silk-Slide physics engine upgrade, Android 8–11 BLE MIDI permission fix, and u
 
 ## Installation
 
-1. Download **`GeoShred-MIDI-v1.1.0-Android.apk`** and install it on your Android 8.0+ device.
-2. Follow [docs/SETUP_GUIDE.md](https://github.com/MayankSutradhar0305/GeoShred-MIDI/blob/main/docs/SETUP_GUIDE.md) to connect over USB-C, Wi-Fi RTP-MIDI, or Bluetooth LE MIDI and match `±48` MPE settings in your DAW.
+1. **Android:** Tap and install **`GeoShred-MIDI-v1.1.0-Android.apk`** on Android 8.0+.
+2. **Windows (1-Click Setup & Live Slide Tester):** Double-click **`GeoShred-MIDI-v1.1.0-Windows-x64-Setup.exe`** (or run portable **`GeoShred-MIDI-v1.1.0-Windows-x64.exe`**) to verify USB MIDI, test live pitch bends / `CC 74`, copy your PC IP, and open Firewall / `rtpMIDI`.
+3. Follow [README.md](https://github.com/MayankSutradhar0305/GeoShred-MIDI/blob/main/README.md) or [docs/SETUP_GUIDE.md](https://github.com/MayankSutradhar0305/GeoShred-MIDI/blob/main/docs/SETUP_GUIDE.md) to turn MPE ON (`±48`) in your synth.
 
 ## System Requirements
 
@@ -47,6 +48,8 @@ Silk-Slide physics engine upgrade, Android 8–11 BLE MIDI permission fix, and u
 ## Downloads
 
 - `GeoShred-MIDI-v1.1.0-Android.apk` — Signed universal Android APK (`com.geoshred.midi`, `versionCode 2`)
+- `GeoShred-MIDI-v1.1.0-Windows-x64-Setup.exe` — **1-Click Windows Setup & Live MPE Slide Tester Installer**
+- `GeoShred-MIDI-v1.1.0-Windows-x64.exe` — Portable standalone Windows Setup Helper (no install needed)
 - `GeoShred-MIDI-v1.1.0-Source.zip` — Clean repository source archive
 - `SHA256SUMS.txt` — SHA-256 checksums for all release files
 
