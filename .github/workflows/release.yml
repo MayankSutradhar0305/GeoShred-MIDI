@@ -1,0 +1,122 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+
+permissions:
+  contents: write
+
+jobs:
+  build-release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate tag matches versionName
+        run: |
+          TAG="${GITHUB_REF_NAME#v}"
+          if ! grep -Eq "versionName\s*=\s*\"${TAG}\"" app/build.gradle.kts; then
+            echo "Tag ${TAG} does not match versionName in app/build.gradle.kts"
+            exit 1
+          fi
+
+      - name: Verify signing secrets are present
+        env:
+          KEYSTORE_BASE64: ${{ secrets.GEOSHRED_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.GEOSHRED_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.GEOSHRED_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.GEOSHRED_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASSWORD" ]; then
+            echo "Missing GEOSHRED_KEYSTORE_* secrets. Refusing debug-signed release."
+            exit 1
+          fi
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install Android SDK, NDK, and CMake
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          echo "ANDROID_HOME=${SDK_ROOT}" >> "${GITHUB_ENV}"
+          SDKMGR="${SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager"
+          yes | "${SDKMGR}" --licenses > /dev/null || true
+          "${SDKMGR}" "platforms;android-34" "build-tools;34.0.0" "platform-tools" "ndk;26.1.10909125" "cmake;3.22.1"
+      - uses: gradle/actions/setup-gradle@v4
+      - run: chmod +x gradlew
+
+      - name: Run Unit Tests and Build Signed Release APK
+        env:
+          KEYSTORE_BASE64: ${{ secrets.GEOSHRED_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.GEOSHRED_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.GEOSHRED_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.GEOSHRED_KEY_PASSWORD }}
+        run: |
+          mkdir -p "${RUNNER_TEMP}/ks"
+          echo "$KEYSTORE_BASE64" | base64 -d > "${RUNNER_TEMP}/ks/geoshred-release.jks"
+          export KEYSTORE_FILE="${RUNNER_TEMP}/ks/geoshred-release.jks"
+          ./gradlew testDebugUnitTest assembleRelease --no-daemon
+
+      - name: Verify Release APK Signature, Metadata, and ABIs
+        env:
+          EXPECTED_CERT_SHA256: ${{ vars.GEOSHRED_CERT_SHA256 || '5cfd1884eb8df8a5e824cda9c2472e55b105b765045c63f4ab3073c776922ccf' }}
+        run: |
+          APK="app/build/outputs/apk/release/app-release.apk"
+          APKSIGNER="${ANDROID_HOME}/build-tools/34.0.0/apksigner"
+          AAPT2="${ANDROID_HOME}/build-tools/34.0.0/aapt2"
+          VERIFY_OUT=$("$APKSIGNER" verify --verbose --print-certs "$APK")
+          echo "$VERIFY_OUT"
+          echo "$VERIFY_OUT" | grep -qi "$EXPECTED_CERT_SHA256"
+          BADGING=$("$AAPT2" dump badging "$APK")
+          TAG="${GITHUB_REF_NAME#v}"
+          echo "$BADGING" | grep -Eq "package: name='com\.geoshred\.midi'.*versionName='${TAG}'"
+          for abi in arm64-v8a armeabi-v7a x86_64; do
+            echo "$BADGING" | grep -q "native-code:.*'${abi}'"
+          done
+
+      - name: Package Clean Source Archive and Checksums
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          mkdir -p dist_release
+          cp app/build/outputs/apk/release/app-release.apk "dist_release/GeoShred-MIDI-${TAG}-Android.apk"
+          sed "s|<OWNER>/<REPO>|${GITHUB_REPOSITORY}|g" GITHUB_RELEASE.md > "${RUNNER_TEMP}/RELEASE_BODY.md"
+          python3 - <<'PY'
+          import hashlib, os, zipfile
+          tag = os.environ['GITHUB_REF_NAME']
+          out_zip = f'dist_release/GeoShred-MIDI-{tag}-Source.zip'
+          skip_dirs = {'.git', '.idea', '.gradle', '.kotlin', '.cxx', 'build', 'dist', 'dist_release', '__pycache__', '.pytest_cache', '.venv', 'venv'}
+          skip_files = {'local.properties', 'keystore.properties', '.env'}
+          skip_exts = ('.jks', '.keystore', '.apk', '.aab')
+          with zipfile.ZipFile(out_zip, 'w', zipfile.ZIP_DEFLATED) as zf:
+              for root, dirs, files in os.walk('.'):
+                  dirs[:] = sorted(d for d in dirs if d not in skip_dirs)
+                  for fn in sorted(files):
+                      if fn in skip_files or fn.endswith(skip_exts): continue
+                      full = os.path.join(root, fn)
+                      rel = os.path.relpath(full, '.').replace(os.sep, '/')
+                      zi = zipfile.ZipInfo.from_file(full, arcname=rel)
+                      if fn == 'gradlew' or rel.endswith('.sh'): zi.external_attr = 0o100755 << 16
+                      zf.writestr(zi, open(full, 'rb').read(), compress_type=zipfile.ZIP_DEFLATED)
+          with zipfile.ZipFile(out_zip, 'r') as zf:
+              for n in zf.namelist():
+                  assert '\\' not in n, f'Backslash in {n}'
+                  assert not (set(n.split('/')) & skip_dirs), f'Forbidden dir in {n}'
+                  assert not n.endswith(skip_exts), f'Forbidden file in {n}'
+                  assert os.path.basename(n) not in skip_files, f'Forbidden config in {n}'
+          lines = []
+          for fn in sorted(os.listdir('dist_release')):
+              if fn == 'SHA256SUMS.txt': continue
+              h = hashlib.sha256(open(os.path.join('dist_release', fn), 'rb').read()).hexdigest()
+              lines.append(f'{h}  {fn}')
+          open('dist_release/SHA256SUMS.txt', 'w', encoding='ascii', newline='\n').write('\n'.join(lines) + '\n')
+          PY
+
+      - name: Create Draft GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          draft: true
+          body_path: ${{ runner.temp }}/RELEASE_BODY.md
+          files: dist_release/*

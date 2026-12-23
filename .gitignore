@@ -1,0 +1,26 @@
+# Build & IDE caches
+.gradle/
+.kotlin/
+.cxx/
+build/
+**/build/
+**/.cxx/
+*.apk
+*.aab
+*.ap_
+*.dex
+
+# Release packaging artifacts
+dist_release/
+
+# Local machine & signing secrets (never commit)
+local.properties
+*.jks
+*.keystore
+keystore.properties
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.idea/
+*.iml

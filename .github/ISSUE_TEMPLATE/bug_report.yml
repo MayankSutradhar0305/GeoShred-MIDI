@@ -1,0 +1,30 @@
+name: Bug Report
+description: Report a bug in GeoShred MIDI
+labels: [ "bug" ]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Android Device & OS Version
+      placeholder: "e.g., Samsung Galaxy Tab S4, Android 10"
+    validations:
+      required: true
+  - type: input
+    id: synth
+    attributes:
+      label: DAW / Synth & MIDI Transport
+      placeholder: "e.g., Ableton Live + Vital (MPE ±48), USB-C / rtpMIDI / BLE"
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to Reproduce
+    validations:
+      required: true

@@ -1,0 +1,10 @@
+name: Feature Request
+description: Suggest an improvement for GeoShred MIDI
+labels: [ "enhancement" ]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What feature or improvement would you like?
+    validations:
+      required: true

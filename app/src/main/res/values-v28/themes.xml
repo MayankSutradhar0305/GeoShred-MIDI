@@ -1,0 +1,10 @@
+<resources>
+    <style name="Theme.GeoShredMidi" parent="Theme.MaterialComponents.NoActionBar">
+        <item name="android:windowBackground">#0A0C0F</item>
+        <item name="android:colorBackground">#0A0C0F</item>
+        <item name="android:windowFullscreen">true</item>
+        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+        <item name="colorPrimary">#39E61C</item>
+        <item name="colorSecondary">#00D4FF</item>
+    </style>
+</resources>
